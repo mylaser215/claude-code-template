@@ -1,0 +1,24 @@
+FROM python:3.12-slim
+
+# 시스템 패키지 업데이트 및 개발 도구 설치
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# 작업 디렉터리 설정
+WORKDIR /workspace
+
+# Python 개발 패키지 설치
+RUN pip install --no-cache-dir \
+    numpy \
+    pandas \
+    requests \
+    httpx \
+    pytest \
+    ruff \
+    black
+
+# 기본 셀 설정
+CMD ["bash"]

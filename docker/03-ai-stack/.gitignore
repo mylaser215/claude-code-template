@@ -1,0 +1,11 @@
+# 환경 변수 파일
+.env
+.env.local
+
+# 시스템 파일
+.DS_Store
+Thumbs.db
+
+# 로그
+*.log
+logs/
