@@ -1,0 +1,40 @@
+services:
+  # MCP Filesystem Server
+  filesystem:
+    build:
+      context: .
+      dockerfile: Dockerfile.filesystem
+    container_name: mcp-filesystem
+    volumes:
+      - ./shared:/data/shared:rw
+    environment:
+      NODE_ENV: production
+      MCP_STDIO: "true"
+      DATA_PATH: /data/shared
+    stdin_open: true
+    tty: true
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+  # MCP SQLite Server
+  sqlite:
+    build:
+      context: .
+      dockerfile: Dockerfile.sqlite
+    container_name: mcp-sqlite
+    volumes:
+      - ./data:/data/db:rw
+    environment:
+      NODE_ENV: production
+      MCP_STDIO: "true"
+      SQLITE_DB_PATH: /data/db
+    stdin_open: true
+    tty: true
+    networks:
+      - mcp-network
+    restart: unless-stopped
+
+networks:
+  mcp-network:
+    driver: bridge

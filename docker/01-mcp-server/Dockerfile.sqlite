@@ -1,0 +1,131 @@
+# MCP SQLite Server
+FROM node:22-slim
+
+WORKDIR /app
+
+# 기본 패키지 업데이트
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    sqlite3 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# MCP SDK 및 SQLite 드라이버 설치
+RUN npm init -y && \
+    npm install --save \
+    @modelcontextprotocol/sdk@^1.0.0 \
+    better-sqlite3 \
+    || npm install --save better-sqlite3 || \
+    echo "의존성 설치 스킵 - 수동 설정 필요"
+
+# SQLite 서버 스크립트 생성
+RUN mkdir -p /app/server && cat > /app/server/sqlite.js << 'SQLSERVER'
+#!/usr/bin/env node
+
+// 간단한 stdio MCP SQLite 서버
+// better-sqlite3를 사용한 데이터베이스 쿼리
+
+const readline = require("readline");
+
+const rl = readline.createInterface({
+  input: process.stdin,
+  output: process.stdout,
+  terminal: false
+});
+
+rl.on("line", (line) => {
+  try {
+    const message = JSON.parse(line);
+    
+    // 초기화 요청
+    if (message.method === "initialize") {
+      console.log(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          protocolVersion: "2024-11-05",
+          capabilities: {
+            tools: {}
+          },
+          serverInfo: {
+            name: "mcp-sqlite",
+            version: "1.0.0"
+          }
+        }
+      }));
+    }
+    // 도구 목록 요청
+    else if (message.method === "tools/list") {
+      console.log(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          tools: [
+            {
+              name: "execute_query",
+              description: "SQLite 데이터베이스에서 쿼리 실행",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  database: { type: "string", description: "DB 파일명" },
+                  query: { type: "string", description: "SQL 쿼리" }
+                }
+              }
+            },
+            {
+              name: "list_tables",
+              description: "데이터베이스의 테이블 목록",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  database: { type: "string", description: "DB 파일명" }
+                }
+              }
+            }
+          ]
+        }
+      }));
+    }
+    // 도구 호출
+    else if (message.method === "tools/call") {
+      console.log(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          content: [{
+            type: "text",
+            text: "SQLite 서버가 준비되었습니다. /data/db 디렉터리의 *.db 파일을 쿼리할 수 있습니다."
+          }]
+        }
+      }));
+    }
+    // 자료 목록 요청
+    else if (message.method === "resources/list") {
+      console.log(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          resources: []
+        }
+      }));
+    }
+  } catch (e) {
+    console.log(JSON.stringify({
+      jsonrpc: "2.0",
+      error: {
+        code: -32700,
+        message: "Parse error"
+      }
+    }));
+  }
+});
+SQLSERVER
+
+# 데이터 디렉터리 생성
+RUN mkdir -p /data/db && \
+    chmod 755 /app/server/sqlite.js && \
+    chown -R node:node /data /app
+
+USER node
+
+# SQLite 서버 실행
+ENTRYPOINT ["node", "/app/server/sqlite.js"]

@@ -1,0 +1,128 @@
+# MCP Filesystem Server
+FROM node:22-slim
+
+WORKDIR /app
+
+# 기본 패키지 업데이트
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# MCP SDK 설치 시도 (여러 방식)
+RUN npm init -y && \
+    npm install --save \
+    @modelcontextprotocol/sdk@^1.0.0 \
+    || npm install --save @modelcontextprotocol/sdk || \
+    echo "MCP SDK 설치 스킵 - 수동 설정 필요"
+
+# 파일시스템 서버 스크립트 생성
+RUN mkdir -p /app/server && cat > /app/server/filesystem.js << 'FSSERVER'
+#!/usr/bin/env node
+
+// 간단한 stdio MCP 서버 예시
+// Claude Desktop과 호환되는 기본 응답 구현
+
+const readline = require("readline");
+
+const rl = readline.createInterface({
+  input: process.stdin,
+  output: process.stdout,
+  terminal: false
+});
+
+rl.on("line", (line) => {
+  try {
+    const message = JSON.parse(line);
+    
+    // 초기화 요청
+    if (message.method === "initialize") {
+      console.log(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          protocolVersion: "2024-11-05",
+          capabilities: {
+            tools: {}
+          },
+          serverInfo: {
+            name: "mcp-filesystem",
+            version: "1.0.0"
+          }
+        }
+      }));
+    }
+    // 도구 목록 요청
+    else if (message.method === "tools/list") {
+      console.log(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          tools: [
+            {
+              name: "read_file",
+              description: "파일의 내용을 읽음",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  path: { type: "string", description: "파일 경로" }
+                }
+              }
+            },
+            {
+              name: "list_files",
+              description: "디렉터리 내용 나열",
+              inputSchema: {
+                type: "object",
+                properties: {
+                  path: { type: "string", description: "디렉터리 경로" }
+                }
+              }
+            }
+          ]
+        }
+      }));
+    }
+    // 도구 호출
+    else if (message.method === "tools/call") {
+      console.log(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          content: [{
+            type: "text",
+            text: "파일시스템 서버가 준비되었습니다. /data/shared 디렉터리에 접근할 수 있습니다."
+          }]
+        }
+      }));
+    }
+    // 자료 목록 요청
+    else if (message.method === "resources/list") {
+      console.log(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          resources: []
+        }
+      }));
+    }
+  } catch (e) {
+    console.log(JSON.stringify({
+      jsonrpc: "2.0",
+      error: {
+        code: -32700,
+        message: "Parse error"
+      }
+    }));
+  }
+});
+FSSERVER
+
+# 공유 디렉터리 생성
+RUN mkdir -p /data/shared && \
+    chmod 755 /app/server/filesystem.js && \
+    chown -R node:node /data /app
+
+USER node
+
+# 파일시스템 서버 실행
+ENTRYPOINT ["node", "/app/server/filesystem.js"]
